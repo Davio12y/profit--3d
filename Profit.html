@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Profit printări 3D</title>
+<meta name="claude:search" content="Calculator de profit pentru vânzări de printări 3D, în română. Introduci suma primită, gramele de filament și timpul, vezi profitul și partea angajatului și ții soldul lui. Datele rămân pe dispozitiv.">
+<style>
+:root{--bg:#eef1f4;--card:#fff;--ink:#17202b;--mut:#5b6775;--line:#d5dbe2;--acc:#0b6e69;--on:#fff;--bad:#b3261e;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10161d;--card:#1a222c;--ink:#e8edf2;--mut:#9aa7b5;--line:#2d3845;--acc:#4cc2b8;--on:#08201e;--bad:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10161d;--card:#1a222c;--ink:#e8edf2;--mut:#9aa7b5;--line:#2d3845;--acc:#4cc2b8;--on:#08201e;--bad:#ff8a80;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:30rem;margin:auto;padding:.6rem}
+h1{font-size:1.1rem;margin:0 0 .5rem}
+details,.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.6rem .8rem;margin-bottom:.5rem}
+summary{cursor:pointer}details[open]>summary{margin-bottom:.6rem}
+.tile b{display:block;font-size:1.35rem;font-variant-numeric:tabular-nums;color:var(--acc)}
+label{display:block;color:var(--mut);font-size:.9rem;margin-bottom:.6rem}
+input,textarea{display:block;width:100%;margin-top:.2rem;padding:.7rem;font:inherit;font-size:1.05rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px}
+.row{display:flex;gap:.6rem}.row>*{flex:1}
+button{font:inherit;font-weight:600;padding:.75rem 1rem;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:var(--on);width:100%}
+button.sec{background:none;color:var(--acc)}button.small{width:auto;padding:.3rem .7rem;font-size:.85rem}
+.line{display:flex;justify-content:space-between;gap:1rem;padding:.15rem 0}
+.item{border-top:1px solid var(--line);padding:.6rem 0}.mut{color:var(--mut);font-size:.9rem}
+.msg{color:var(--bad);min-height:1.2em;margin:.4rem 0 0}summary{font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<h1>Profit printări 3D</h1>
+<p class="msg" id="warn"></p>
+<div class="row"><div class="tile"><span class="mut">Am făcut eu</span><b id="mine"></b></div><div class="tile"><span class="mut" id="debtLabel">Datorez angajatului</span><b id="debt"></b></div></div>
+<details>
+<summary>Plătește angajatul</summary>
+<label>Sumă pe care o scoți acum (lei)<input id="pay" inputmode="decimal"></label>
+<div class="row"><button id="payBtn">Am plătit suma</button><button class="sec" id="all">Toată suma</button></div>
+<p class="msg" id="payMsg"></p>
+<div class="mut">Ce nu plătești rămâne în contul lui.</div>
+</details>
+
+<details open>
+<summary>Vânzare nouă</summary>
+<label>Ce ai vândut (opțional)<input id="name"></label>
+<label>Am primit (lei)<input id="got" inputmode="decimal"></label>
+<label>Filament folosit (grame)<input id="g" inputmode="decimal"></label>
+<div class="row"><label>Timp: ore<input id="h" inputmode="numeric"></label><label>minute<input id="m" inputmode="numeric"></label></div>
+<div id="preview"></div>
+<button id="save">Salvează vânzarea</button>
+<p class="msg" id="saveMsg"></p>
+<div id="after" hidden><p id="afterText"></p><div class="row"><button id="now">Îi plătesc acum</button><button class="sec" id="keep">Las în cont</button></div></div>
+</details>
+
+<details><summary>Total</summary><div id="totals"></div></details>
+<details><summary>Istoric</summary><div id="list"></div></details>
+
+<details>
+<summary>Setări</summary>
+<label>Procentul angajatului (%)<input id="pct" inputmode="decimal"></label>
+<label>Preț filament (lei/kg)<input id="kg" inputmode="decimal"></label>
+<label>Consumul imprimantei (W)<input id="watt" inputmode="decimal"></label>
+<label>Preț curent (lei/kWh)<input id="kwh" inputmode="decimal"></label>
+<div class="mut">Schimbările se aplică doar vânzărilor noi.</div>
+</details>
+
+<details>
+<summary>Copie de siguranță</summary>
+<p class="mut">Copiază textul și păstrează-l în notițe. Pentru restaurare, lipește-l aici.</p>
+<label>Datele tale<textarea id="bk" rows="4"></textarea></label>
+<div class="row"><button class="sec" id="exp">Arată și copiază</button><button class="sec" id="imp">Restaurează</button></div>
+<p class="msg" id="bkMsg"></p>
+</details>
+<button class="sec" id="reset" style="border-color:var(--bad);color:var(--bad)">Resetează tot</button>
+</main>
+<script>
+const $=id=>document.getElementById(id),KEY='profit3d';
+const DEF={pct:20,kg:100,watt:120,kwh:1.5};
+let D={set:{...DEF},sales:[],pays:[]},canSave=true,last=null,armed=null;
+const warn=t=>$('warn').textContent=t;
+try{const s=localStorage.getItem(KEY);if(s){D=JSON.parse(s);D.set={...DEF,...D.set}}}catch(e){canSave=false;warn('Nu pot citi datele salvate pe acest telefon. Ce introduci acum nu se păstrează.')}
+function store(){if(!canSave)return;try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){warn('Salvarea nu a reușit. Fă o copie de siguranță.')}}
+const num=v=>{v=String(v).trim().replace(',','.');return v===''?0:Number(v)};
+const r=x=>Math.round(x*100)/100;
+const lei=x=>x.toLocaleString('ro-RO',{minimumFractionDigits:2,maximumFractionDigits:2})+' lei';
+const sum=(a,k)=>r(a.reduce((t,x)=>t+x[k],0));
+const owed=()=>r(sum(D.sales,'share')-sum(D.pays,'amt'));
+function calc(){
+ const got=num($('got').value),g=num($('g').value),h=num($('h').value),m=num($('m').value);
+ if(![got,g,h,m].every(x=>x>=0&&isFinite(x))||!$('got').value.trim()||!$('g').value.trim())return null;
+ const fil=r(g*D.set.kg/1000),time=r((h+m/60)*D.set.watt/1000*D.set.kwh),profit=r(got-fil-time),share=profit>0?r(profit*D.set.pct/100):0;
+ return{got,g,min:Math.round(h*60+m),fil,time,profit,share,mine:r(profit-share),pct:D.set.pct};
+}
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+function lines(box,rows){box.replaceChildren(...rows.map(([a,b])=>{const d=el('div','','line');d.append(el('span',a),el('b',b));return d}))}
+function preview(){const c=calc();lines($('preview'),c?[['Cost filament',lei(c.fil)],['Cost curent',lei(c.time)],['Profit',lei(c.profit)],['Angajat ('+c.pct+'%)',lei(c.share)],['Rămâne la tine',lei(c.mine)],...(c.min?[['Câștigul tău pe oră',lei(r(c.mine/(c.min/60)))]]:[])]:[])}
+function del(list,item){const b=el('button','Șterge','sec small');b.onclick=()=>{if(armed!==item.id){armed=item.id;b.textContent='Sigur? Apasă iar';return}D[list]=D[list].filter(x=>x!==item);store();render()};return b}
+function render(){
+ const o=owed();
+ $('debtLabel').textContent=o<0?'Avans angajat':'Datorez angajatului';
+ $('mine').textContent=lei(sum(D.sales,'mine'));
+ $('debt').textContent=lei(Math.abs(o));
+ lines($('totals'),[['Încasări',lei(sum(D.sales,'got'))],['Profit',lei(sum(D.sales,'profit'))],['Partea ta',lei(sum(D.sales,'mine'))],['Partea angajatului',lei(sum(D.sales,'share'))],['Deja plătit lui',lei(sum(D.pays,'amt'))],['Filament folosit',sum(D.sales,'g')+' g']]);
+ const all=[...D.sales.map(s=>['sales',s]),...D.pays.map(p=>['pays',p])].sort((a,b)=>b[1].id-a[1].id);
+ $('list').replaceChildren(...(all.length?all.map(([k,x])=>{
+  const d=el('div','','item'),date=new Date(x.id).toLocaleDateString('ro-RO');
+  if(k==='pays')d.append(el('div','Plată către angajat: '+lei(x.amt)),el('div',date,'mut'));
+  else d.append(el('div',(x.name||'Vânzare')+': primit '+lei(x.got)),el('div',date+', '+x.g+' g, '+Math.floor(x.min/60)+' h '+x.min%60+' min','mut'),el('div','Profit '+lei(x.profit)+', angajat '+lei(x.share)+' ('+x.pct+'%)','mut'));
+  d.append(del(k,x));return d}):[el('p','Nicio vânzare încă. Completează prima vânzare mai sus.','mut')]));
+ preview();
+}
+function addPay(a){D.pays.push({id:Date.now(),amt:a});store();render()}
+['got','g','h','m'].forEach(i=>$(i).oninput=preview);
+$('save').onclick=()=>{const c=calc();if(!c){$('saveMsg').textContent='Completează suma primită și gramele cu numere pozitive.';return}
+ D.sales.push({id:Date.now(),name:$('name').value.trim(),...c});last=c.share;store();
+ ['name','got','g','h','m'].forEach(i=>$(i).value='');$('saveMsg').textContent='';
+ $('afterText').textContent='Salvat. Profit '+lei(c.profit)+'. Pentru această vânzare îi datorezi '+lei(c.share)+'.';
+ $('after').hidden=false;$('now').hidden=$('keep').hidden=!c.share;render()};
+$('now').onclick=()=>{addPay(last);$('after').hidden=true};
+$('keep').onclick=()=>$('after').hidden=true;
+$('all').onclick=()=>$('pay').value=Math.max(owed(),0);
+$('payBtn').onclick=()=>{const a=r(num($('pay').value));if(!(a>0)||a>owed()){$('payMsg').textContent='Scrie o sumă mai mare ca 0 și cel mult cât îi datorezi.';return}$('payMsg').textContent='';$('pay').value='';$('after').hidden=true;addPay(a)};
+for(const k of ['pct','kg','watt','kwh']){$(k).value=D.set[k];$(k).onchange=()=>{const v=num($(k).value);if(v>=0&&isFinite(v)&&(k!=='pct'||v<=100)){D.set[k]=v;store()}$(k).value=D.set[k];preview()}}
+$('exp').onclick=()=>{$('bk').value=JSON.stringify(D);$('bk').select();let p;try{p=navigator.clipboard.writeText($('bk').value)}catch(e){p=Promise.reject()}p.then(()=>$('bkMsg').textContent='Copiat.',()=>$('bkMsg').textContent='Copiază manual textul selectat.')};
+let sure=false;
+let wipe;
+$('reset').onclick=()=>{const b=$('reset');
+ if(!wipe){b.textContent='Ștergi tot? Apasă din nou';wipe=setTimeout(()=>{wipe=0;b.textContent='Resetează tot'},4000);return}
+ clearTimeout(wipe);wipe=0;b.textContent='Resetează tot';
+ D={set:{...DEF},sales:[],pays:[]};canSave=true;last=armed=null;store();
+ document.querySelectorAll('input,textarea').forEach(i=>i.value='');
+ for(const k in DEF)$(k).value=DEF[k];
+ $('after').hidden=true;document.querySelectorAll('.msg:not(#warn)').forEach(p=>p.textContent='');render()};
+$('imp').onclick=()=>{let n;try{n=JSON.parse($('bk').value);if(!n.set||!Array.isArray(n.sales)||!Array.isArray(n.pays))throw 0}catch(e){$('bkMsg').textContent='Textul nu este o copie validă. Lipește-l întreg.';return}
+ if(!sure){sure=true;$('bkMsg').textContent='Datele actuale vor fi înlocuite. Apasă din nou pentru confirmare.';return}
+ sure=false;n.set={...DEF,...n.set};D=n;canSave=true;store();for(const k in DEF)$(k).value=D.set[k];render();$('bkMsg').textContent='Restaurat.'};
+render();
+</script>
+</body>
+</html>
